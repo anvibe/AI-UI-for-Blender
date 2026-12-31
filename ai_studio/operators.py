@@ -8,7 +8,7 @@ import time
 import bpy
 from bpy.app.handlers import persistent
 
-from . import execution, scene_context, selection, session, state, workspace
+from . import attach, execution, scene_context, selection, session, state, workspace
 from .bridge import Run, claude_provider, codex_provider
 from .bridge import server as bridge_server
 
@@ -73,17 +73,18 @@ def check_status(name=None):
 
 
 def history_text(messages):
-    rows = [("Person: " if m["role"] == "user" else "You: " if m["role"] == "assistant" else "You did: ") + m["text"] for m in messages if m["role"] in {"user", "assistant", "tool"}]
+    rows = [("Person: " if m["role"] == "user" else "You: " if m["role"] == "assistant" else "You did: ") + m["text"] + ("\n" + m["note"] if m.get("note") else "") for m in messages if m["role"] in {"user", "assistant", "tool"}]
     text = "\n".join(rows)[-12000:]
     return "<conversation so far>\n%s\n</conversation so far>\n" % text if text else ""
 
 
-def start(prompt, look=False):
+def start(prompt, look=False, refs=()):
     s, wm, p = session.current, bpy.context.window_manager, state.prefs()
     name = wm.ai_studio_provider
     prov = PROVIDERS[name]
     old = list(s.messages)
-    s.add("user", prompt)
+    told = attach.note(refs)
+    s.add("user", prompt, **(dict(refs=list(refs), note=told) if refs else {}))
     s.scroll = 0
     for w in state.studio_windows():                         # answers and questions must be visible
         a = state.find_area(w, 'chat')
@@ -102,7 +103,7 @@ def start(prompt, look=False):
     if command[0] is None:
         s.add("error", "%s was not found. Install it, or set its path in the add-on preferences." % prov.label)
         return False
-    text = before + scene_context.short_context() + "\n" + ("The person wants you to look at the viewport first (look_at_viewport).\n" if look else "") + prompt
+    text = before + scene_context.short_context() + "\n" + (told + "\n" if told else "") + ("The person wants you to look at the viewport first (look_at_viewport).\n" if look else "") + prompt
     try:
         run = Run(prov.Parser(), command, text, env, folder)
     except OSError as e:
@@ -204,10 +205,14 @@ class AISTUDIO_OT_send(bpy.types.Operator):
     def execute(self, context):
         t = workspace.prompt_text()
         words = t.as_string().strip()
+        refs = attach.usable()
         if not words:
+            if refs:
+                self.report({'INFO'}, "Write what you want to do with it")
             return {'CANCELLED'}
         t.clear()
-        start(words, context.window_manager.ai_studio_look)
+        if start(words, context.window_manager.ai_studio_look, refs):
+            attach.draft.clear()
         state.redraw()
         return {'FINISHED'}
 
@@ -246,6 +251,8 @@ class AISTUDIO_OT_check(bpy.types.Operator):
 def _before_load(_=None):
     if session.current.busy:
         stop("Stopped because another file was opened")
+    attach.stop_pointing()
+    attach.forget_objects()                                  # they belong to the file that closes
 
 
 _draft = [""]

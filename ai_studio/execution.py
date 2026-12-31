@@ -7,6 +7,7 @@ Safety, in order:
 4. Code that runs too long is interrupted.
 The checks stop accidents. They are not a sandbox against hostile code."""
 import ast
+import base64
 import contextlib
 import ctypes
 import inspect
@@ -443,6 +444,25 @@ def _look(t):
     return dict(ok=True, text=r["note"], image=r["image"])
 
 
+def _reference(t):
+    from . import attach
+    all_of_them = attach.pictures()
+    n = int(t.args.get("number") or len(all_of_them))
+    if not 1 <= n <= len(all_of_them):
+        raise ValueError("There is no reference picture %d. This conversation has %d" % (n, len(all_of_them)))
+    r = all_of_them[n - 1]
+    t.log = session.current.add("tool", "Look at " + r["name"], state="run")
+    session.current.progress = "Looking at your picture"
+    yield
+    if not os.path.isfile(r["file"]):
+        raise ValueError("The copy of this picture is gone. Ask the person to add it again")
+    with open(r["file"], "rb") as f:
+        data = base64.b64encode(f.read()).decode()
+    text = "Reference picture %d, %d x %d. To use it as a texture, load %s" % (n, *r["size"], r["source"] if os.path.isfile(r["source"]) else r["file"])
+    t.log.update(state="ok", output="%d x %d" % tuple(r["size"]))
+    return dict(ok=True, text=text, image=data)
+
+
 def _read(t, title, fn):
     t.log = session.current.add("tool", title, state="run")
     session.current.progress = title
@@ -471,6 +491,8 @@ def _work(t):
         return (yield from _read(t, "Inspect " + str(a.get("name", "")), lambda: scene_context.object_info(str(a.get("name", "")))))
     if n == "look_at_viewport":
         return (yield from _look(t))
+    if n == "look_at_reference":
+        return (yield from _reference(t))
     if n == "import_file":
         return (yield from _import(t))
     if n == "export_file":

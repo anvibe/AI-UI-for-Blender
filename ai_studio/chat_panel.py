@@ -4,7 +4,7 @@ import time
 import blf
 import bpy
 
-from . import draw, selection, session, state, workspace
+from . import attach, draw, selection, session, state, workspace
 
 INK, SOFT, DIM = (.90, .90, .91, 1), (.68, .68, .70, 1), (.47, .47, .49, 1)
 CARD, CODE, EDGE, HOVER = (.150, .150, .156, 1), (.075, .075, .080, 1), (1, 1, 1, .08), (1, 1, 1, .06)
@@ -47,6 +47,9 @@ class Page:
     def marks(self, x, y, strokes, color):
         self.items.append(("lines", y, 0, x, strokes, color))
 
+    def picture(self, x, y, w, h, path):
+        self.items.append(("picture", y, h, x, w, path))
+
     def zone(self, x, y, w, h, action, value=""):
         self.zones.append((x, y, w, h, action, value))
 
@@ -78,6 +81,34 @@ class Page:
         return x + w + 8 * self.k
 
 
+def add_references(p, refs, x0, width):
+    """Small pictures, and the names of things pointed at, below the words of a message."""
+    k = p.k
+    p.y += 5 * k
+    x = x0
+    for r in (r for r in refs if r["kind"] == "image"):
+        h = 54 * k
+        w = min(h * r["size"][0] / max(1, r["size"][1]), width)
+        if x > x0 and x + w > x0 + width:
+            x, p.y = x0, p.y + h + 6 * k
+        p.picture(x, p.y, w, h, r["file"])
+        x += w + 6 * k
+    if x > x0:
+        x, p.y = x0, p.y + 60 * k
+    objects = [r for r in refs if r["kind"] == "object"]
+    for r in objects:
+        s = draw.ellipsis(r["name"], p.small, width - 34 * k)
+        w, h = draw.text_width(s, p.small) + 32 * k, 22 * k
+        if x > x0 and x + w > x0 + width:
+            x, p.y = x0, p.y + h + 6 * k
+        p.box(x, p.y, w, h, (1, 1, 1, .07), 5, EDGE)
+        p.marks(x + 13 * k, p.y + h / 2, [[((a - 12) * .54, (b - 12) * .54) for a, b in q] for q in draw.ICONS["select"]], SOFT)
+        p.line(x + 23 * k, p.y, h, s, p.small, SOFT)
+        x += w + 6 * k
+    if objects:
+        p.y += 26 * k
+
+
 def add_message(p, i, m):
     k, role = p.k, m["role"]
     if role == "user":
@@ -86,6 +117,8 @@ def add_message(p, i, m):
         slot = len(p.items)
         p.y += pad - 2 * k
         p.paragraph(m["text"], p.x + pad, p.w - pad * 2, INK)
+        if m.get("refs"):
+            add_references(p, m["refs"], p.x + pad, p.w - pad * 2)
         p.y += pad - 2 * k
         p.items.insert(slot, ("box", y, p.y - y, p.x, p.w, CARD, 9 * k, EDGE))
     elif role == "assistant":
@@ -194,6 +227,8 @@ def draw_chat():
             draw.rect(it[3], y1 - it[2], it[4], it[2], it[5], it[6], it[7])
         elif it[0] == "text":
             draw.text(it[3], y1 - it[2] / 2 - it[5] * .36, it[4], it[5], it[6], it[7])
+        elif it[0] == "picture":
+            attach.draw_picture(it[5], it[3], y1 - it[2], it[4], it[2])
         else:
             draw.lines([[(it[3] + a * p.k, y1 + b * p.k) for a, b in q] for q in it[4]], it[5], 1.3 * p.k)
     h = _view["hover"]
@@ -262,7 +297,7 @@ def draw_placeholder():
 def draw_padding():
     """The empty header of the prompt box, painted like the box itself: air above the first line."""
     context = bpy.context
-    if state.in_studio(context) and state.area_role(context.area) == 'prompt':
+    if state.in_studio(context) and state.area_role(context.area) == 'prompt' and not attach.draft:
         r = context.region
         draw.rect(0, 0, r.width, r.height, (*context.preferences.themes[0].text_editor.space.back, 1.0), 0)
 
@@ -417,6 +452,7 @@ def draw_objects_header(self, context):
 
 def draw_header(self, context):
     if state.in_studio(context) and state.area_role(context.area) == 'prompt':
+        attach.draw_tray(self.layout, context.region.width)
         return
     if not state.in_studio(context) or state.area_role(context.area) != 'chat':
         return workspace.original("TEXT_HT_header")(self, context)
@@ -440,7 +476,10 @@ def draw_footer(self, context):
     if not state.in_studio(context) or state.area_role(context.area) != 'prompt':
         return workspace.original("TEXT_HT_footer")(self, context)
     layout, wm = self.layout, context.window_manager
-    layout.prop(wm, "ai_studio_look", text="", icon='IMAGE_DATA')
+    row = layout.row(align=True)
+    row.operator("ai_studio.add_image", text="", icon='IMAGE_DATA')
+    row.operator("ai_studio.point", text="", icon='RESTRICT_SELECT_OFF', depress=attach.pointing())
+    row.prop(wm, "ai_studio_look", text="", icon='HIDE_OFF')
     layout.label(text=selection.summary())
     layout.separator_spacer()
     if S().busy:

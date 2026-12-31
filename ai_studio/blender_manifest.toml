@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "ai_studio"
-version = "0.3.1"
+version = "0.4.0"
 name = "AI UI for Blender"
 tagline = "Minimal 3D workspace with Claude Code and Codex chat"
 maintainer = "AI UI"
@@ -11,7 +11,7 @@ license = ["SPDX-License-Identifier: GPL-3.0-or-later"]
 
 [permissions]
 network = "Lets the Claude Code or Codex app talk to this Blender window"
-files = "Imports and exports assets, keeps your conversations"
+files = "Imports and exports assets, keeps chats and pictures"
 
 [build]
 paths_exclude_pattern = ["__pycache__/", "/.git/", "/*.zip", ".DS_Store"]

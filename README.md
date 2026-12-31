@@ -14,6 +14,7 @@ It uses the [Claude Code](https://code.claude.com/docs) or [Codex](https://devel
 - **More space for your scene.** A large 3D view, a small toolbar and a chat.
 - **Ask for a change.** The chat reads your open scene and changes it. Each change is one undo step.
 - **One click, the whole character.** Click to select a character with everything attached to it. Double-click for a single part.
+- **Show what you mean.** Add reference images to your message, or point at something in the scene to bring it into the chat.
 - **Play your animation.** Turn on the play bar from the toolbar to play, pause and move through it. Ask the chat when you need keyframes.
 - **Go back any time.** One button switches between AI UI and standard Blender.
 
@@ -25,7 +26,7 @@ It uses the [Claude Code](https://code.claude.com/docs) or [Codex](https://devel
 
 You need Blender 5.1 or newer, and Claude Code or Codex installed and signed in.
 
-1. Download `ai_ui_for_blender-0.3.1.zip` from the [latest release](https://github.com/anvibe/AI-UI-for-Blender/releases/latest). Do not unzip it.
+1. Download `ai_ui_for_blender-0.4.0.zip` from the [latest release](https://github.com/anvibe/AI-UI-for-Blender/releases/latest). Do not unzip it.
 2. In Blender, open **Edit > Preferences > Get Extensions**.
 3. Open the arrow menu at the top right and choose **Install from Disk**. Pick the ZIP.
 4. Under **Preferences > System**, turn on **Allow Online Access**. The chat needs it; the rest works without.
@@ -37,7 +38,7 @@ Shortcuts, chat controls, known limits and a map of the code are in the [guide](
 
 - **This is an early version.** So far it has only been tested on a Mac. Save your project before you try it.
 - **The AI runs Python code in your open scene.** It asks before it removes things you made or replaces files, and you can choose to approve every change. These checks prevent accidents. They are not a sandbox against hostile code.
-- **Your scene information goes to the AI you choose.** What you write, and what the AI reads or sees in the scene, is sent to Anthropic or OpenAI under your own account and counts toward your plan.
+- **Your scene information goes to the AI you choose.** What you write, the images you add, and what the AI reads or sees in the scene, are sent to Anthropic or OpenAI under your own account and count toward your plan.
 - **Your sign-in stays private.** The add-on never reads it, and it ignores API keys unless you allow them.
 
 ## Help improve it

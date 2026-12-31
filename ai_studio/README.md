@@ -5,7 +5,7 @@ A minimal workspace: a large viewport, a small floating toolbar, and a chat that
 ## Install
 1. In Blender, open **Edit > Preferences > Get Extensions**.
 2. Open the arrow menu at the top right and choose **Install from Disk**.
-3. Pick `ai_ui_for_blender-0.3.1.zip`.
+3. Pick `ai_ui_for_blender-0.4.0.zip`.
 4. Under **Preferences > System**, turn on **Allow Online Access**. The chat needs it; the rest works without.
 5. Click **AI UI** at the top right of the Blender window.
 
@@ -27,7 +27,10 @@ The last button of the toolbar shows or hides the play bar at the bottom of the 
 
 ## Chat
 - **Enter** starts a new line. **Cmd + Enter** (or Ctrl + Enter) sends.
-- The picture button asks the AI to look at the viewport before it answers.
+- The **picture** button adds reference images to your message.
+- The **pointer** button brings something from the scene into your message: click it in the viewport. A click takes a whole character, a double-click only one part, and Shift lets you point at several things. The AI also gets the exact spot you clicked. **Esc** cancels.
+- The **eye** button asks the AI to look at the viewport before it answers.
+- Pictures and things you pointed at wait above your message. Click one to take it out.
 - Click a step to see its code and result.
 - The clock button opens earlier conversations and copies the current one.
 - Each change is one undo step. **Stop** also rolls back a change that is still running.
@@ -45,7 +48,7 @@ Read the scene and selection, inspect objects, run Blender Python, look at the v
 
 These checks prevent accidents. They are not a sandbox against hostile code, so read a step before you allow it.
 
-What you write, and what the AI reads from the scene, is sent to Anthropic or OpenAI under your own account. This add-on is meant for personal use with your own sign-in. Anthropic does not allow products that offer Claude sign-in to other people; such a product needs an API key.
+What you write, the images you add, and what the AI reads from the scene, are sent to Anthropic or OpenAI under your own account. This add-on is meant for personal use with your own sign-in. Anthropic does not allow products that offer Claude sign-in to other people; such a product needs an API key.
 
 ## Limits of Blender's interface
 - Workspace tabs cannot be hidden by themselves, so the whole top bar is replaced while AI UI is open.
@@ -61,6 +64,7 @@ What you write, and what the AI reads from the scene, is sent to Anthropic or Op
 | `viewport.py`, `toolbar.py`, `draw.py`, `icons/` | Viewport, floating toolbar, drawing |
 | `playbar.py` | Play, pause, slider and frame count |
 | `chat_panel.py`, `session.py` | Chat, conversation history |
+| `attach.py` | Reference images and the pointer |
 | `operators.py` | Send, stop, shortcuts, main-thread timer |
 | `selection.py` | Whole characters or single parts |
 | `execution.py`, `scene_context.py` | Checks, runs and rolls back changes; reads the scene |

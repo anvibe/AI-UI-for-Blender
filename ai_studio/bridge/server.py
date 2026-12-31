@@ -23,6 +23,8 @@ TOOLS = [
          inputSchema=dict(type="object", properties=dict(title=_text("What this does, in a few plain words, shown to the person"), code=_text("The Python code")), required=["title", "code"])),
     dict(name="look_at_viewport", description="A picture of the 3D viewport as the person sees it, or through the scene camera.",
          inputSchema=dict(type="object", properties=dict(view=dict(type="string", enum=["current", "camera"], description="Default: current")))),
+    dict(name="look_at_reference", description="A reference picture the person attached to the chat. They are numbered in the order they were added.",
+         inputSchema=dict(type="object", properties=dict(number=dict(type="integer", description="Which picture. Default: the newest")))),
     dict(name="import_file", description="Import a GLB, FBX, OBJ, STL, PLY, USD or Alembic file into the scene.", inputSchema=dict(type="object", properties=dict(path=_text("File path")), required=["path"])),
     dict(name="export_file", description="Export the selection, the named objects or the whole scene. The extension picks the format: glb, gltf, fbx, obj, stl, ply, usd, abc. A bare name is saved next to the project.",
          inputSchema=dict(type="object", properties=dict(path=_text("File path or name"), objects=dict(type="array", items={"type": "string"}, description="Object names. Default: the selection"),

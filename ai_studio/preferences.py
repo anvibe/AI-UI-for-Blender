@@ -10,6 +10,12 @@ def _apply(self, context):
             viewport.configure(a.spaces.active)
 
 
+def _model(self, context):
+    from . import models, state
+    models.remember()
+    state.redraw('chat')
+
+
 class AISTUDIO_Preferences(bpy.types.AddonPreferences):
     bl_idname = __package__
 
@@ -21,8 +27,8 @@ class AISTUDIO_Preferences(bpy.types.AddonPreferences):
     time_limit: bpy.props.IntProperty(name="Time limit per step", description="Code that blocks Blender longer than this is interrupted and rolled back", default=60, min=5, max=1800, subtype='TIME_ABSOLUTE')
     claude_path: bpy.props.StringProperty(name="Claude Code", description="Leave empty to use the newest one installed", subtype='FILE_PATH')
     codex_path: bpy.props.StringProperty(name="Codex", description="Leave empty to use the newest one installed", subtype='FILE_PATH')
-    claude_model: bpy.props.StringProperty(name="Claude model", description="Leave empty for the default of Claude Code")
-    codex_model: bpy.props.StringProperty(name="Codex model", description="Leave empty for the default of Codex")
+    claude_model: bpy.props.StringProperty(name="Claude model", description="Leave empty for the default of Claude Code. The chat has a menu for this", update=_model)
+    codex_model: bpy.props.StringProperty(name="Codex model", description="Leave empty for the default of Codex. The chat has a menu for this", update=_model)
     use_api_keys: bpy.props.BoolProperty(name="Allow API keys from the environment", description="Off: your normal sign-in is used, and API keys set on this computer are ignored, so nothing is billed to them", default=False)
 
     def draw(self, context):

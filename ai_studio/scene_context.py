@@ -104,13 +104,48 @@ def object_info(name):
     return d
 
 
+def selected_names():
+    g = picking.groups(picking.selected())
+    return ", ".join("%s (whole, %d objects under %s)" % (n, len(m), m[0].name) if whole else n for n, m, whole in g[:12]) + (" and %d more" % (len(g) - 12) if len(g) > 12 else "")
+
+
+def hidden_collections():
+    """Collections that hold something but do not show in the viewport."""
+    out = []
+
+    def walk(layer, above):
+        off = above or layer.exclude or layer.hide_viewport or layer.collection.hide_viewport
+        if off and layer.collection.objects:
+            out.append(layer.name)
+        for c in layer.children:
+            walk(c, off)
+    walk(bpy.context.view_layer.layer_collection, False)
+    return out
+
+
+def view_line():
+    """What the person sees through: said with every message and every picture, or the AI blames the wrong thing."""
+    v = state.view_context()
+    scene = bpy.context.scene
+    cam = scene.camera.name if scene.camera else "none"
+    through = v and v["space_data"].region_3d.view_perspective == 'CAMERA'
+    text = "View: looking through the scene camera, %s." % cam if through else "View: free, not through a camera (the scene camera is %s)." % cam
+    if any(m.camera for m in scene.timeline_markers):
+        text += " Timeline markers switch the scene camera."
+    hidden = hidden_collections()
+    if hidden:
+        text += " Hidden in the viewport, so not in viewport pictures: collections " + ", ".join(hidden[:25]) + (" and %d more." % (len(hidden) - 25) if len(hidden) > 25 else ".")
+        if not any(o.type in {'MESH', 'CURVE', 'CURVES', 'SURFACE', 'FONT', 'META', 'VOLUME', 'POINTCLOUD'} and o.visible_get() for o in bpy.context.view_layer.objects):
+            text += " Nothing solid is visible at all: that is why the view looks empty. Cameras are not the cause."
+    return text
+
+
 def short_context():
     """A few lines sent with every message, so 'this' and 'the selected' mean something."""
     s = selection()
-    g = picking.groups(picking.selected())
-    names = ", ".join("%s (whole, %d objects under %s)" % (n, len(m), m[0].name) if whole else n for n, m, whole in g[:12]) + (" and %d more" % (len(g) - 12) if len(g) > 12 else "")
-    return "[Blender now: file %s, scene %s, mode %s, frame %d, %d objects. Selected: %s. Active: %s.]" % (
-        os.path.basename(bpy.data.filepath) or "Untitled", bpy.context.scene.name, bpy.context.mode, bpy.context.scene.frame_current, len(bpy.context.scene.objects), names or "nothing", s["active"] or "none")
+    names = selected_names()
+    return "[Blender now: file %s, scene %s, mode %s, frame %d, %d objects. Selected: %s. Active: %s. %s]" % (
+        os.path.basename(bpy.data.filepath) or "Untitled", bpy.context.scene.name, bpy.context.mode, bpy.context.scene.frame_current, len(bpy.context.scene.objects), names or "nothing", s["active"] or "none", view_line())
 
 
 def capture(view="current", max_size=1280):

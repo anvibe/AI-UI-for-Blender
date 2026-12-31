@@ -73,4 +73,4 @@ def plain(text):
     """Codex wraps some errors in JSON; show the sentence inside."""
     m = re.search(r'"(?:detail|message)"\s*:\s*"((?:[^"\\]|\\.)*)"', text)
     text = m.group(1) if m else text
-    return text + " Update Codex, or set another model in the add-on preferences." if "model is not supported" in text or "requires a newer version" in text else text
+    return text + " Update Codex, or choose another model at the top of the chat." if "model is not supported" in text or "requires a newer version" in text else text

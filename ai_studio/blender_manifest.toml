@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "ai_studio"
-version = "0.4.1"
+version = "0.4.5"
 name = "AI UI for Blender"
 tagline = "Minimal 3D workspace with Claude Code and Codex chat"
 maintainer = "AI UI"

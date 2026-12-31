@@ -9,7 +9,7 @@ import time
 import bpy
 from bpy.app.handlers import persistent
 
-from . import attach, execution, language, scene_context, selection, session, state, workspace
+from . import attach, execution, language, models, scene_context, selection, session, state, workspace
 from .bridge import Run, claude_provider, codex_provider
 from .bridge import server as bridge_server
 
@@ -82,7 +82,7 @@ def history_text(messages):
     return "<conversation so far>\n%s\n</conversation so far>\n" % text if text else ""
 
 
-def start(prompt, look=False, refs=()):
+def start(prompt, look=False, refs=(), wrote=None):
     s, wm, p = session.current, bpy.context.window_manager, state.prefs()
     name = wm.ai_studio_provider
     prov = PROVIDERS[name]
@@ -107,7 +107,8 @@ def start(prompt, look=False, refs=()):
     if command[0] is None:
         s.add("error", "%s was not found. Install it, or set its path in the add-on preferences." % prov.label)
         return False
-    text = before + scene_context.short_context() + "\n" + (told + "\n" if told else "") + ("The person wants you to look at the viewport first (look_at_viewport).\n" if look else "") + language.order([m["text"] for m in s.messages if m["role"] == "user"]) + "\n" + prompt
+    then = "" if wrote is None or wrote == scene_context.selected_names() else "[The person wrote this message while you were still working. Selected at that moment: %s. Words like \"this\" and \"the selected\" mean that.]\n" % (wrote or "nothing")
+    text = before + scene_context.short_context() + "\n" + then + (told + "\n" if told else "") + ("The person wants you to look at the viewport first (look_at_viewport).\n" if look else "") + language.order([m["text"] for m in s.messages if m["role"] == "user"]) + "\n" + prompt
     try:
         run = Run(prov.Parser(), command, text, env, folder)
     except OSError as e:
@@ -120,10 +121,44 @@ def start(prompt, look=False, refs=()):
     return True
 
 
+def give_back():
+    """Messages that will not be sent by themselves return to the message box, so nothing is lost."""
+    s = session.current
+    if not s.queue:
+        return
+    t = workspace.prompt_text()
+    words = [q["text"] for q in s.queue] + [t.as_string().strip()]
+    t.clear()
+    t.write("\n".join(w for w in words if w))
+    attach.draft[:] = ([r for q in s.queue for r in q["refs"]] + attach.draft)[:attach.MOST]
+    s.queue.clear()
+    s.touch()
+
+
+def leave_unsent():
+    """The message box is about to disappear: keep the words in the conversation instead."""
+    s = session.current
+    for q in s.queue:
+        s.add("notice", "Not sent: " + q["text"])
+    s.queue.clear()
+
+
+def send_next():
+    s = session.current
+    w = next(iter(state.studio_windows()), None) or bpy.context.window_manager.windows[0]
+    q = s.queue.pop(0)
+    refs = [r for r in q["refs"] if r["kind"] == "image" or r["hit"] in bpy.data.objects]
+    with bpy.context.temp_override(window=w):
+        if not start(q["text"], q["look"], refs, q["wrote"]):
+            give_back()
+    state.redraw()
+
+
 def stop(note="Stopped"):
     s = session.current
     if not s.busy:
         return
+    give_back()
     execution.cancel_all()
     if _run[0]:
         _run[0].stop()
@@ -151,9 +186,12 @@ def _events():
         elif kind == "text":
             if v.strip():
                 s.add("assistant", v, provider=run.name)
+        elif kind == "model":
+            models.answered(run.name, v)
         elif kind == "progress":
             s.progress = v[:60]
         elif kind == "error":
+            run.failed = True
             s.add("error", v.strip()[:1500])
             if "No conversation found" in v:                 # its own history was cleaned up: next message sends ours
                 s.provider_sessions.pop(run.name, None)
@@ -161,6 +199,8 @@ def _events():
             s.busy, _run[0] = False, None
             execution.cancel_all()
             s.messages = [m for m in s.messages if m["role"] != "assistant" or m["text"].strip()]
+            if getattr(run, "failed", False):                # the next one would most likely fail too
+                give_back()
             s.save()
             break
     return changed
@@ -176,6 +216,8 @@ def tick():
         changed = True
     try:
         changed = _events() or changed
+        if s.queue and not s.busy:
+            send_next()
         working = execution.pump()
     except Exception as e:                                   # keep the interface alive whatever happens
         print("AI UI:", type(e).__name__, e)
@@ -197,14 +239,14 @@ def tick():
 
 
 class AISTUDIO_OT_send(bpy.types.Operator):
-    """Send the message (Enter)"""
+    """Send the message (Enter). While the AI is working, it waits its turn"""
     bl_idname = "ai_studio.send"
     bl_label = "Send"
     bl_options = {'INTERNAL'}
 
     @classmethod
     def poll(cls, context):
-        return state.in_studio(context) and not session.current.busy
+        return state.in_studio(context)
 
     def execute(self, context):
         t = workspace.prompt_text()
@@ -215,7 +257,13 @@ class AISTUDIO_OT_send(bpy.types.Operator):
                 self.report({'INFO'}, "Write what you want to do with it")
             return {'CANCELLED'}
         t.clear()
-        if start(words, context.window_manager.ai_studio_look, refs):
+        s = session.current
+        if s.busy:
+            s.queue.append(dict(text=words, look=context.window_manager.ai_studio_look, refs=refs, wrote=scene_context.selected_names()))
+            attach.draft.clear()
+            s.scroll = 0
+            s.touch()
+        elif start(words, context.window_manager.ai_studio_look, refs):
             attach.draft.clear()
         state.redraw()
         return {'FINISHED'}
@@ -235,9 +283,7 @@ class AISTUDIO_OT_enter(bpy.types.Operator):
     def execute(self, context):
         if self.new_line:
             return bpy.ops.text.line_break()
-        if session.current.busy:
-            self.report({'INFO'}, "The AI is still working. Your text stays here until it is done")
-        elif context.space_data.text and context.space_data.text.as_string().strip():
+        if context.space_data.text and context.space_data.text.as_string().strip():
             bpy.ops.ai_studio.send()
         return {'FINISHED'}
 
@@ -274,6 +320,7 @@ class AISTUDIO_OT_check(bpy.types.Operator):
 
 @persistent
 def _before_load(_=None):
+    leave_unsent()
     if session.current.busy:
         stop("Stopped because another file was opened")
     attach.stop_pointing()
@@ -331,6 +378,7 @@ def register():
 
 
 def unregister():
+    leave_unsent()
     stop(None)
     session.current.save()
     if bpy.app.timers.is_registered(tick):

@@ -15,6 +15,9 @@ It uses the [Claude Code](https://code.claude.com/docs) or [Codex](https://devel
 - **Ask for a change.** The chat reads your open scene and changes it. Each change is one undo step.
 - **One click, the whole character.** Click to select a character with everything attached to it. Double-click for a single part.
 - **Show what you mean.** Add reference images to your message, or point at something in the scene to bring it into the chat.
+- **Choose the model.** Switch between Claude and Codex models at the top of the chat.
+- **Keep writing.** Messages you send while the AI is working wait in the chat and go out one by one.
+- **Look through a camera.** Click a camera in the Objects list to see through it. Orbit to come back out.
 - **Play your animation.** Turn on the play bar from the toolbar to play, pause and move through it. Ask the chat when you need keyframes.
 - **Go back any time.** One button switches between AI UI and standard Blender.
 
@@ -26,7 +29,7 @@ It uses the [Claude Code](https://code.claude.com/docs) or [Codex](https://devel
 
 You need Blender 5.1 or newer, and Claude Code or Codex installed and signed in.
 
-1. Download `ai_ui_for_blender-0.4.1.zip` from the [latest release](https://github.com/anvibe/AI-UI-for-Blender/releases/latest). Do not unzip it.
+1. Download `ai_ui_for_blender-0.4.5.zip` from the [latest release](https://github.com/anvibe/AI-UI-for-Blender/releases/latest). Do not unzip it.
 2. In Blender, open **Edit > Preferences > Get Extensions**.
 3. Open the arrow menu at the top right and choose **Install from Disk**. Pick the ZIP.
 4. Under **Preferences > System**, turn on **Allow Online Access**. The chat needs it; the rest works without.

@@ -16,6 +16,7 @@ def configure(space):
             setattr(space, n, False)
     space.show_gizmo = True
     space.show_gizmo_navigate = False
+    space.show_gizmo_camera_lens = space.show_gizmo_camera_dof_distance = False      # the yellow frame around a selected camera
     o = space.overlay
     o.show_overlays = True
     for n in OFF_OVERLAYS:

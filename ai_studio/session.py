@@ -28,6 +28,7 @@ class Session:
         self.id = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         self.messages = []
         self.provider_sessions = {}     # provider -> its own conversation id
+        self.queue = []                 # written while the AI works; sent one by one when it is done
         self.scroll = 0.0
         self.open_logs = set()
         self.touch()

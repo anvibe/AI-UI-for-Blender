@@ -4,7 +4,7 @@ import time
 import blf
 import bpy
 
-from . import attach, draw, selection, session, state, workspace
+from . import attach, draw, models, selection, session, state, workspace
 
 INK, SOFT, DIM = (.90, .90, .91, 1), (.68, .68, .70, 1), (.47, .47, .49, 1)
 CARD, CODE, EDGE, HOVER = (.150, .150, .156, 1), (.075, .075, .080, 1), (1, 1, 1, .08), (1, 1, 1, .06)
@@ -184,6 +184,21 @@ def add_message(p, i, m):
     p.y += 14 * k
 
 
+def add_waiting(p, i, q):
+    """A message that is sent when the AI is done."""
+    k, pad, y, slot = p.k, 10 * p.k, p.y, len(p.items)
+    p.y += pad - 2 * k
+    p.paragraph(q["text"], p.x + pad, p.w - pad * 2 - 18 * k, SOFT)
+    if q["refs"]:
+        add_references(p, q["refs"], p.x + pad, p.w - pad * 2)
+    p.paragraph("Sent after your answer above" if S().confirm else "Sent when this is done", p.x + pad, p.w - pad * 2, DIM, p.small)
+    p.y += pad - 4 * k
+    p.items.insert(slot, ("box", y, p.y - y, p.x, p.w, (1, 1, 1, .02), 9 * k, EDGE))
+    p.marks(p.x + p.w - 15 * k, y + 16 * k, [[(-3.5, -3.5), (3.5, 3.5)], [(-3.5, 3.5), (3.5, -3.5)]], SOFT)
+    p.zone(p.x + p.w - 26 * k, y + 5 * k, 22 * k, 22 * k, "unsend", str(i))
+    p.y += 10 * k
+
+
 def build(width, room):
     p, s = Page(width), S()
     if not s.messages:
@@ -207,6 +222,8 @@ def build(width, room):
         sec = int(time.time() - s.started)
         p.line(p.x + 36 * p.k, p.y, 18 * p.k, "%s  %s" % (s.progress or "Working", "%d:%02d" % divmod(sec, 60)), p.small, DIM)
         p.y += 30 * p.k
+    for i, q in enumerate(s.queue):
+        add_waiting(p, i, q)
     return p
 
 
@@ -371,6 +388,10 @@ class AISTUDIO_OT_chat_click(ChatArea, bpy.types.Operator):
             t.clear()
             t.write(v)
             state.redraw('prompt')
+        elif a == "unsend":
+            if int(v) < len(S().queue):
+                S().queue.pop(int(v))
+                S().touch()
         elif a in {"allow", "deny"}:
             from . import execution
             execution.answer(a == "allow")
@@ -494,12 +515,15 @@ def draw_header(self, context):
         return workspace.original("TEXT_HT_header")(self, context)
     layout, wm = self.layout, context.window_manager
     draw_switch(layout, False)
-    row = layout.row(align=True)
-    row.enabled = not S().busy
-    row.ui_units_x = 4.4
-    row.prop(wm, "ai_studio_provider", text="")
+    narrow = context.region.width < 22.5 * 20 * context.preferences.system.ui_scale
+    if not narrow:
+        row = layout.row(align=True)
+        row.enabled = not S().busy
+        row.ui_units_x = 4.4
+        row.prop(wm, "ai_studio_provider", text="")
+    models.draw(layout, narrow, not S().busy)
     st = S().status.get(wm.ai_studio_provider, ("wait", "Checking"))
-    wide = context.region.width > 440 * context.preferences.system.ui_scale
+    wide = context.region.width > 580 * context.preferences.system.ui_scale
     layout.label(text=st[1] if wide or st[0] != "ok" else "", icon=STATUS_ICON[st[0]])
     layout.separator_spacer()
     row = layout.row(align=True)
@@ -519,6 +543,7 @@ def draw_footer(self, context):
     layout.label(text=selection.summary())
     layout.separator_spacer()
     if S().busy:
+        layout.operator("ai_studio.send", text="", icon='PLAY')
         layout.operator("ai_studio.stop", text="Stop", icon='SNAP_FACE')
     else:
         layout.operator("ai_studio.send", text="Send", icon='PLAY')

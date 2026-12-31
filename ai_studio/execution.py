@@ -441,6 +441,16 @@ def _export(t):
 FORMATS = {"png": 'PNG', "jpg": 'JPEG', "jpeg": 'JPEG', "webp": 'WEBP', "tif": 'TIFF', "tiff": 'TIFF', "exr": 'OPEN_EXR'}
 
 
+def _free_name(path):
+    """The path itself, or the next free one: a render never replaces a file."""
+    base, end = os.path.splitext(path)
+    n = 2
+    while os.path.exists(path) and not (os.path.isdir(path) and not os.listdir(path)):       # an empty folder is free
+        path = "%s_%d%s" % (base, n, end)
+        n += 1
+    return path
+
+
 def _prepare_render(folder, job):
     """A copy of the project as it is now, unsaved changes included. The project, its name and its unsaved mark stay as they are."""
     for n, i in enumerate(i for i in bpy.data.images if i.is_dirty and i.has_data and i.type != 'RENDER_RESULT'):
@@ -482,11 +492,12 @@ def _render(t):
     first = scene.frame_current if first is None else int(first)
     if moving and int(last) < first:
         raise ValueError("last_frame is before first_frame")
-    if moving and os.path.isdir(path) and os.listdir(path):
-        raise ValueError("The folder %s is not empty. Choose another name" % path)
+    path = _free_name(path)
+    t.log["text"] = "Render " + os.path.basename(path)
     size = [max(4, min(16384, int(a[k]))) if a.get(k) else 0 for k in ("width", "height")]
-    what = "%d frames into the folder" % (int(last) - first + 1) if moving else "a picture, replacing the existing file" if os.path.exists(path) else "a picture to"
-    if not (yield from _confirm(t, ["Renders %s:" % what, path, "You can keep working while it renders."])):
+    what = "%d frames into the folder" % (int(last) - first + 1) if moving else "a picture to"
+    # a render only ever adds a new file, so it asks only when the person wants to approve everything
+    if state.prefs().confirm == 'ALWAYS' and not (yield from _confirm(t, ["Renders %s:" % what, path])):
         t.log["output"] = "You did not allow this"
         return dict(ok=False, text="The person did not allow this render. Do not try another way; ask what they prefer.")
     s.progress = "Preparing the render"
@@ -528,6 +539,7 @@ def _render(t):
                 shutil.move(os.path.join(folder, n), os.path.join(path, n))
             told = "%s\n%d frames" % (path, len(files))
         else:
+            path = _free_name(path)                          # someone may have saved there meanwhile
             shutil.move(out, path)
             told = "%s\n%.1f MB" % (path, os.path.getsize(path) / 1e6)
         told += ", rendered in %d s" % (time.time() - start)
@@ -546,7 +558,7 @@ def _look(t):
     session.current.progress = "Looking at the scene"
     r = yield from scene_context.capture(view)
     t.log.update(state="ok", output=r["note"])
-    return dict(ok=True, text=r["note"], image=r["image"])
+    return dict(ok=True, text=r["note"] + ". " + scene_context.view_line(), image=r["image"])
 
 
 def _reference(t):

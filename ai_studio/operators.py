@@ -1,6 +1,7 @@
 """Send, stop, shortcuts, and the timer that connects the AI with Blender's main thread."""
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -8,7 +9,7 @@ import time
 import bpy
 from bpy.app.handlers import persistent
 
-from . import attach, execution, scene_context, selection, session, state, workspace
+from . import attach, execution, language, scene_context, selection, session, state, workspace
 from .bridge import Run, claude_provider, codex_provider
 from .bridge import server as bridge_server
 
@@ -34,6 +35,9 @@ def clean_up():
     """Remove connection files left behind by a Blender that crashed. They hold keys that no longer work."""
     folder = private_folder()
     for f in os.listdir(folder):
+        old = os.path.join(folder, f)
+        if f.startswith("render-") and os.path.isdir(old) and time.time() - os.path.getmtime(old) > 86400:
+            shutil.rmtree(old, ignore_errors=True)           # half a render, left behind by a crash
         m = re.fullmatch(r"(?:bridge|claude-mcp)-(\d+)\.json", f)
         if not m or int(m[1]) == os.getpid():
             continue
@@ -103,7 +107,7 @@ def start(prompt, look=False, refs=()):
     if command[0] is None:
         s.add("error", "%s was not found. Install it, or set its path in the add-on preferences." % prov.label)
         return False
-    text = before + scene_context.short_context() + "\n" + (told + "\n" if told else "") + ("The person wants you to look at the viewport first (look_at_viewport).\n" if look else "") + prompt
+    text = before + scene_context.short_context() + "\n" + (told + "\n" if told else "") + ("The person wants you to look at the viewport first (look_at_viewport).\n" if look else "") + language.order([m["text"] for m in s.messages if m["role"] == "user"]) + "\n" + prompt
     try:
         run = Run(prov.Parser(), command, text, env, folder)
     except OSError as e:
@@ -193,7 +197,7 @@ def tick():
 
 
 class AISTUDIO_OT_send(bpy.types.Operator):
-    """Send the message (Cmd or Ctrl + Enter)"""
+    """Send the message (Enter)"""
     bl_idname = "ai_studio.send"
     bl_label = "Send"
     bl_options = {'INTERNAL'}
@@ -214,6 +218,27 @@ class AISTUDIO_OT_send(bpy.types.Operator):
         if start(words, context.window_manager.ai_studio_look, refs):
             attach.draft.clear()
         state.redraw()
+        return {'FINISHED'}
+
+
+class AISTUDIO_OT_enter(bpy.types.Operator):
+    """Enter sends the message. Shift + Enter starts a new line"""
+    bl_idname = "ai_studio.enter"
+    bl_label = "Enter"
+    bl_options = {'INTERNAL'}
+    new_line: bpy.props.BoolProperty(options={'SKIP_SAVE'})
+
+    @classmethod
+    def poll(cls, context):
+        return state.in_studio(context) and state.area_role(context.area) == 'prompt'
+
+    def execute(self, context):
+        if self.new_line:
+            return bpy.ops.text.line_break()
+        if session.current.busy:
+            self.report({'INFO'}, "The AI is still working. Your text stays here until it is done")
+        elif context.space_data.text and context.space_data.text.as_string().strip():
+            bpy.ops.ai_studio.send()
         return {'FINISHED'}
 
 
@@ -274,7 +299,7 @@ def _after_save(_=None):
 
 
 HANDLERS = (("load_pre", _before_load), ("save_pre", _before_save), ("save_post", _after_save), ("save_post_fail", _after_save))
-classes = (AISTUDIO_OT_send, AISTUDIO_OT_stop, AISTUDIO_OT_check)
+classes = (AISTUDIO_OT_send, AISTUDIO_OT_enter, AISTUDIO_OT_stop, AISTUDIO_OT_check)
 
 
 def register():
@@ -295,10 +320,14 @@ def register():
     _keys.append((km, km.keymap_items.new("ai_studio.nav_drag", 'LEFTMOUSE', 'PRESS', any=True, head=True)))
     _keys.append((km, km.keymap_items.new("ai_studio.nav_drag", 'LEFTMOUSE', 'DOUBLE_CLICK', head=True)))
     km = kc.keymaps.new(name='Text Generic', space_type='TEXT_EDITOR')
-    for op, kind, value, extra in (("ai_studio.chat_click", 'LEFTMOUSE', 'PRESS', {}), ("ai_studio.chat_hover", 'MOUSEMOVE', 'ANY', {}), ("ai_studio.chat_scroll", 'WHEELUPMOUSE', 'PRESS', {}),
+    for op, kind, value, extra in (("ai_studio.chat_copy", 'C', 'PRESS', dict(oskey=True)), ("ai_studio.chat_copy", 'C', 'PRESS', dict(ctrl=True)), ("ai_studio.chat_click", 'LEFTMOUSE', 'PRESS', {}), ("ai_studio.chat_hover", 'MOUSEMOVE', 'ANY', {}), ("ai_studio.chat_scroll", 'WHEELUPMOUSE', 'PRESS', {}),
                                    ("ai_studio.chat_scroll", 'WHEELDOWNMOUSE', 'PRESS', {}), ("ai_studio.chat_scroll", 'TRACKPADPAN', 'ANY', {}),
-                                   ("ai_studio.send", 'RET', 'PRESS', dict(oskey=True)), ("ai_studio.send", 'RET', 'PRESS', dict(ctrl=True))):
+                                   ("ai_studio.enter", 'RET', 'PRESS', {}), ("ai_studio.enter", 'NUMPAD_ENTER', 'PRESS', {}), ("ai_studio.enter", 'RET', 'PRESS', dict(oskey=True)), ("ai_studio.enter", 'RET', 'PRESS', dict(ctrl=True))):
         _keys.append((km, km.keymap_items.new(op, kind, value, head=True, **extra)))
+    for extra in (dict(shift=True), dict(alt=True)):
+        k = km.keymap_items.new("ai_studio.enter", 'RET', 'PRESS', head=True, **extra)
+        k.properties.new_line = True
+        _keys.append((km, k))
 
 
 def unregister():

@@ -15,11 +15,16 @@ import io
 import json
 import os
 import queue
+import re
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 import traceback
 
 import bpy
+import numpy as np
 
 from . import scene_context, session, state
 
@@ -36,7 +41,7 @@ FORBIDDEN = {
     "bpy.ops.script": "it runs other scripts", "bpy.ops.text.run_script": "it runs other scripts", "bpy.ops.ai_studio": "the chat controls belong to the person", "bpy.ops.ed": "use the undo tool instead",
     "bpy.ops.workspace": "it changes the interface", "os.system": "it runs other programs", "os.popen": "it runs other programs", "os.exec": "it runs other programs", "os.spawn": "it runs other programs", "os.kill": "it stops other programs",
     "bpy.utils.register_class": "it changes Blender itself", "bpy.app.handlers": "it leaves code running in the background", "bpy.app.timers": "it leaves code running in the background",
-    "bpy.data.libraries.write": "it writes a project file"}
+    "bpy.data.libraries.write": "it writes a project file", "bpy.ops.render.render": "it freezes the window until it is done. Use the render tool instead"}
 MODULES = {"subprocess", "ctypes", "socket", "multiprocessing", "importlib", "urllib", "requests", "http", "ftplib", "smtplib", "webbrowser", "pty", "signal", "threading", "asyncio", "runpy", "code"}
 NAMES = {"eval", "exec", "compile", "__import__", "breakpoint", "input", "exit", "quit"}
 FILES = {"os.remove", "os.unlink", "os.rmdir", "os.removedirs", "os.rename", "os.replace", "os.truncate", "shutil"}
@@ -103,8 +108,6 @@ def review(code):
                 ask.append("Writes to a file on disk (%s)" % f.attr)
             elif name.startswith("bpy.ops.") and ("export" in name or name.endswith("_bake") or name in {"bpy.ops.image.save_as", "bpy.ops.image.save"}):
                 ask.append("Writes a file with %s" % name)
-            elif name == "bpy.ops.render.render" and any(k.arg in {"write_still", "animation"} for k in n.keywords):
-                ask.append("Renders to disk")
             if not bpy.context.preferences.edit.use_global_undo and isinstance(f, ast.Attribute) and f.attr in {"remove", "batch_remove", "delete", "orphans_purge", "clear"}:
                 ask.append("Deletes data, and undo is switched off in Blender")
     return list(dict.fromkeys(no)), list(dict.fromkeys(ask))
@@ -435,6 +438,108 @@ def _export(t):
     return dict(ok=True, text="Exported to %s (%.2f MB)" % (path, size))
 
 
+FORMATS = {"png": 'PNG', "jpg": 'JPEG', "jpeg": 'JPEG', "webp": 'WEBP', "tif": 'TIFF', "tiff": 'TIFF', "exr": 'OPEN_EXR'}
+
+
+def _prepare_render(folder, job):
+    """A copy of the project as it is now, unsaved changes included. The project, its name and its unsaved mark stay as they are."""
+    for n, i in enumerate(i for i in bpy.data.images if i.is_dirty and i.has_data and i.type != 'RENDER_RESULT'):
+        px = np.empty(len(i.pixels), np.float32)
+        i.pixels.foreach_get(px)
+        job["pixels"][i.name] = os.path.join(folder, "%d.npy" % n)
+        np.save(job["pixels"][i.name], px)
+    copy = os.path.join(folder, "scene.blend")
+    with bpy.context.temp_override(**state.view_context()):
+        bpy.ops.wm.save_as_mainfile(filepath=copy, copy=True, check_existing=False)
+    with open(os.path.join(folder, "job.json"), "w", encoding="utf-8") as f:
+        json.dump(job, f)
+    command = [bpy.app.binary_path, "-b", "--factory-startup"] + (["--enable-autoexec"] if bpy.context.preferences.filepaths.use_scripts_auto_execute else [])
+    return command + [copy, "--python-exit-code", "4", "-P", os.path.join(os.path.dirname(__file__), "bridge", "render_job.py"), "--", os.path.join(folder, "job.json")]
+
+
+def _render(t):
+    """Renders in a hidden Blender, so the window stays usable and Stop works at once."""
+    a, scene, s = t.args, bpy.context.scene, session.current
+    first, last = a.get("first_frame"), a.get("last_frame")
+    moving = last is not None
+    path = _full_path(str(a.get("path") or "render"))
+    kind = os.path.splitext(path)[1].lower().lstrip(".")
+    if not kind and not moving:
+        path, kind = path + ".png", "png"
+    t.log = s.add("tool", "Render " + os.path.basename(path), state="run")
+    yield
+    camera = str(a.get("camera") or "")
+    if camera and (camera not in scene.objects or scene.objects[camera].type != 'CAMERA'):
+        raise ValueError("There is no camera called %s in this scene" % camera)
+    if not camera and not scene.camera:
+        raise ValueError("The scene has no camera")
+    if not moving and kind not in FORMATS:
+        raise ValueError("Cannot render to .%s. Supported: %s" % (kind, ", ".join(FORMATS)))
+    if moving and kind:
+        raise ValueError("Frames are written as numbered PNG pictures into a folder: give a folder name without an extension")
+    if not os.path.isdir(os.path.dirname(path)):
+        raise ValueError("The folder %s does not exist" % os.path.dirname(path))
+    first = scene.frame_current if first is None else int(first)
+    if moving and int(last) < first:
+        raise ValueError("last_frame is before first_frame")
+    if moving and os.path.isdir(path) and os.listdir(path):
+        raise ValueError("The folder %s is not empty. Choose another name" % path)
+    size = [max(4, min(16384, int(a[k]))) if a.get(k) else 0 for k in ("width", "height")]
+    what = "%d frames into the folder" % (int(last) - first + 1) if moving else "a picture, replacing the existing file" if os.path.exists(path) else "a picture to"
+    if not (yield from _confirm(t, ["Renders %s:" % what, path, "You can keep working while it renders."])):
+        t.log["output"] = "You did not allow this"
+        return dict(ok=False, text="The person did not allow this render. Do not try another way; ask what they prefer.")
+    s.progress = "Preparing the render"
+    yield
+    from . import operators
+    folder = tempfile.mkdtemp(prefix="render-", dir=operators.private_folder())
+    process, start = None, time.time()
+    try:
+        cycles = bpy.context.preferences.addons.get("cycles")
+        out = os.path.join(folder, "frame_####" if moving else "picture." + kind)
+        job = dict(scene=scene.name, camera=camera, width=size[0], height=size[1], samples=max(0, min(16384, int(a.get("samples") or 0))), first=first, last=int(last) if moving else None,
+                   format=FORMATS.get(kind, 'PNG'), out=out, pixels={}, cycles=cycles.preferences.compute_device_type if cycles and scene.cycles.device == 'GPU' else 'NONE')
+        command = _prepare_render(folder, job)
+        log = os.path.join(folder, "log.txt")
+        with open(log, "wb") as f:
+            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
+        seen = 0.0
+        while process.poll() is None:
+            if time.time() - seen > .5:
+                seen = time.time()
+                with open(log, "rb") as f:
+                    f.seek(max(0, os.path.getsize(log) - 4000))
+                    tail = f.read().decode("utf-8", "replace")
+                if moving:
+                    done = sum(n.startswith("frame_") for n in os.listdir(folder))
+                    s.progress = "Rendering frame %d of %d" % (min(done + 1, int(last) - first + 1), int(last) - first + 1)
+                else:
+                    n = re.findall(r"PROGRESS (\d+)/(\d+)", tail)
+                    s.progress = "Rendering %d%%" % (100 * int(n[-1][0]) / max(1, int(n[-1][1]))) if n and int(n[-1][0]) > 1 else "Rendering"
+            yield
+        with open(log, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        if process.returncode or "RENDER_JOB_DONE" not in text:
+            raise RuntimeError("The render stopped with code %s\n%s" % (process.returncode, "\n".join(text.strip().split("\n")[-8:])))
+        if moving:
+            os.makedirs(path, exist_ok=True)
+            files = sorted(n for n in os.listdir(folder) if n.startswith("frame_"))
+            for n in files:
+                shutil.move(os.path.join(folder, n), os.path.join(path, n))
+            told = "%s\n%d frames" % (path, len(files))
+        else:
+            shutil.move(out, path)
+            told = "%s\n%.1f MB" % (path, os.path.getsize(path) / 1e6)
+        told += ", rendered in %d s" % (time.time() - start)
+        t.log.update(state="ok", output=told)
+        return dict(ok=True, text="Rendered to " + told)
+    finally:                                                 # also when the person presses Stop
+        if process and process.poll() is None:
+            process.kill()
+            process.wait(5)
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def _look(t):
     view = "camera" if t.args.get("view") == "camera" else "current"
     t.log = session.current.add("tool", "Look through the camera" if view == "camera" else "Look at the viewport", state="run")
@@ -491,6 +596,8 @@ def _work(t):
         return (yield from _read(t, "Inspect " + str(a.get("name", "")), lambda: scene_context.object_info(str(a.get("name", "")))))
     if n == "look_at_viewport":
         return (yield from _look(t))
+    if n == "render":
+        return (yield from _render(t))
     if n == "look_at_reference":
         return (yield from _reference(t))
     if n == "import_file":

@@ -11,7 +11,7 @@ CARD, CODE, EDGE, HOVER = (.150, .150, .156, 1), (.075, .075, .080, 1), (1, 1, 1
 RED, GREEN, AMBER = (.93, .47, .44, 1), (.55, .78, .58, 1), (.90, .74, .42, 1)
 IDEAS = ("Describe what is in this scene", "Improve the lighting of the scene", "Add a camera with a cinematic angle")
 CHEVRON = {True: [[(-3.5, 1.8), (0, -1.8), (3.5, 1.8)]], False: [[(-1.8, 3.5), (1.8, 0), (-1.8, -3.5)]]}
-_view = dict(zones=[], hover=None, height=0.0, room=0.0)
+_view = dict(zones=[], hover=None, height=0.0, room=0.0, copied=None)
 
 
 def S():
@@ -110,7 +110,7 @@ def add_references(p, refs, x0, width):
 
 
 def add_message(p, i, m):
-    k, role = p.k, m["role"]
+    k, role, start = p.k, m["role"], p.y
     if role == "user":
         pad = 10 * k
         y = p.y
@@ -178,6 +178,9 @@ def add_message(p, i, m):
         y = p.y
         p.paragraph(m["text"], p.x + 12 * k, p.w - 12 * k, RED if role == "error" else SOFT)
         p.box(p.x, y + 2 * k, 2 * k, p.y - y - 4 * k, RED if role == "error" else DIM, 0)
+    if role in {"user", "assistant", "error"} and m["text"].strip():
+        p.zone(p.x, start, p.w, p.y - start, "message", str(i))
+        p.zone(p.x + p.w - 25 * k, start + 3 * k, 22 * k, 22 * k, "copy", str(i))
     p.y += 14 * k
 
 
@@ -234,7 +237,11 @@ def draw_chat():
     h = _view["hover"]
     if h:
         for x, y, w, hh, a, v in _view["zones"]:
-            if (a, v) == h:
+            if a == "copy" and v == h[1] and h[0] in {"copy", "message"}:       # shows up while the mouse is on a message
+                done = _view["copied"] == v
+                draw.rect(x, y, w, hh, (.21, .21, .22, 1), 5 * p.k, (1, 1, 1, .12))
+                draw.icon("check" if done else "copy", x + w / 2, y + hh / 2, 13 * p.k, GREEN if done else INK if h[0] == "copy" else SOFT)
+            elif (a, v) == h and a != "message":
                 draw.rect(x, y, w, hh, HOVER, 7 * p.k)
     if p.y > r.height:
         bar = max(30 * p.k, r.height * r.height / p.y)
@@ -317,6 +324,33 @@ class ChatArea:
         return state.in_studio(context) and state.area_role(context.area) == 'chat' and context.region.type == 'WINDOW'
 
 
+def copy_message(i):
+    m = S().messages[int(i)]
+    bpy.context.window_manager.clipboard = m["text"].strip()
+    _view["copied"] = str(i)
+    state.redraw('chat')
+
+    def back():
+        _view["copied"] = None
+        state.redraw('chat')
+    bpy.app.timers.register(back, first_interval=1.4)
+
+
+class AISTUDIO_OT_chat_copy(ChatArea, bpy.types.Operator):
+    """Copy the message under the mouse, or else the newest answer"""
+    bl_idname = "ai_studio.chat_copy"
+    bl_label = "Copy Message"
+
+    def invoke(self, context, event):
+        z = zone_at(event)
+        i = z[1] if z and z[0] in {"message", "copy"} else next((n for n in reversed(range(len(S().messages))) if S().messages[n]["role"] == "assistant"), None)
+        if i is None:
+            return {'CANCELLED'}
+        copy_message(i)
+        self.report({'INFO'}, "Message copied")
+        return {'FINISHED'}
+
+
 class AISTUDIO_OT_chat_click(ChatArea, bpy.types.Operator):
     """Open a log, pick a suggestion or answer a question"""
     bl_idname = "ai_studio.chat_click"
@@ -330,6 +364,8 @@ class AISTUDIO_OT_chat_click(ChatArea, bpy.types.Operator):
         if a == "log":
             S().open_logs ^= {int(v)}
             S().touch()
+        elif a == "copy":
+            copy_message(v)
         elif a == "idea":
             t = workspace.prompt_text()
             t.clear()
@@ -489,7 +525,7 @@ def draw_footer(self, context):
 
 
 _handles = []
-classes = (AISTUDIO_OT_chat_click, AISTUDIO_OT_chat_hover, AISTUDIO_OT_chat_scroll, AISTUDIO_OT_new_chat, AISTUDIO_OT_open_chat, AISTUDIO_OT_copy_chat, AISTUDIO_MT_history)
+classes = (AISTUDIO_OT_chat_copy, AISTUDIO_OT_chat_click, AISTUDIO_OT_chat_hover, AISTUDIO_OT_chat_scroll, AISTUDIO_OT_new_chat, AISTUDIO_OT_open_chat, AISTUDIO_OT_copy_chat, AISTUDIO_MT_history)
 
 
 def register():

@@ -26,7 +26,7 @@ It uses the [Claude Code](https://code.claude.com/docs) or [Codex](https://devel
 
 You need Blender 5.1 or newer, and Claude Code or Codex installed and signed in.
 
-1. Download `ai_ui_for_blender-0.4.0.zip` from the [latest release](https://github.com/anvibe/AI-UI-for-Blender/releases/latest). Do not unzip it.
+1. Download `ai_ui_for_blender-0.4.1.zip` from the [latest release](https://github.com/anvibe/AI-UI-for-Blender/releases/latest). Do not unzip it.
 2. In Blender, open **Edit > Preferences > Get Extensions**.
 3. Open the arrow menu at the top right and choose **Install from Disk**. Pick the ZIP.
 4. Under **Preferences > System**, turn on **Allow Online Access**. The chat needs it; the rest works without.

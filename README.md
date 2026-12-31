@@ -4,12 +4,21 @@ A calm, minimal workspace for Blender, with an AI chat that works on your open s
 
 It uses the [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex) already installed on your computer. Your normal Blender stays one click away.
 
+<p align="center">
+  <img src="media/ai-ui-for-blender.webp" width="480" alt="AI UI for Blender: switching from standard Blender, selecting a robot with one click, and asking the chat for a cozy night">
+</p>
+<p align="center"><sub>Real screen captures. The chat request is sped up: it took under two minutes. <a href="https://github.com/anvibe/AI-UI-for-Blender/raw/main/media/ai-ui-for-blender.mp4">Download the video with sound</a></sub></p>
+
 ## What it does
 
 - **More space for your scene.** A large 3D view, a small toolbar and a chat.
 - **Ask for a change.** The chat reads your open scene and changes it. Each change is one undo step.
 - **One click, the whole character.** Click to select a character with everything attached to it. Double-click for a single part.
 - **Go back any time.** One button switches between AI UI and standard Blender.
+
+| Ask | Select | Switch |
+|:---:|:---:|:---:|
+| ![A chat request, with the room by day and by night](media/ask.webp) | ![One click selects the whole robot](media/select.webp) | ![Standard Blender and AI UI](media/switch.webp) |
 
 ## Install
 

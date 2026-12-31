@@ -1,9 +1,9 @@
 """AI UI: a minimal workspace for Blender with a Claude Code / Codex chat."""
 import bpy
 
-from . import preferences, selection, viewport, toolbar, workspace, chat_panel, operators
+from . import preferences, selection, viewport, toolbar, playbar, workspace, chat_panel, operators
 
-modules = (preferences, selection, viewport, toolbar, workspace, chat_panel, operators)
+modules = (preferences, selection, viewport, toolbar, playbar, workspace, chat_panel, operators)
 
 
 def register():

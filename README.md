@@ -14,6 +14,7 @@ It uses the [Claude Code](https://code.claude.com/docs) or [Codex](https://devel
 - **More space for your scene.** A large 3D view, a small toolbar and a chat.
 - **Ask for a change.** The chat reads your open scene and changes it. Each change is one undo step.
 - **One click, the whole character.** Click to select a character with everything attached to it. Double-click for a single part.
+- **Play your animation.** A thin bar plays, pauses and moves through it. Ask the chat when you need keyframes.
 - **Go back any time.** One button switches between AI UI and standard Blender.
 
 | Ask | Select | Switch |
@@ -24,7 +25,7 @@ It uses the [Claude Code](https://code.claude.com/docs) or [Codex](https://devel
 
 You need Blender 5.1 or newer, and Claude Code or Codex installed and signed in.
 
-1. Download `ai_ui_for_blender-0.2.0.zip` from the [latest release](https://github.com/anvibe/AI-UI-for-Blender/releases/latest). Do not unzip it.
+1. Download `ai_ui_for_blender-0.3.0.zip` from the [latest release](https://github.com/anvibe/AI-UI-for-Blender/releases/latest). Do not unzip it.
 2. In Blender, open **Edit > Preferences > Get Extensions**.
 3. Open the arrow menu at the top right and choose **Install from Disk**. Pick the ZIP.
 4. Under **Preferences > System**, turn on **Allow Online Access**. The chat needs it; the rest works without.

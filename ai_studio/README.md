@@ -5,7 +5,7 @@ A minimal workspace: a large viewport, a small floating toolbar, and a chat that
 ## Install
 1. In Blender, open **Edit > Preferences > Get Extensions**.
 2. Open the arrow menu at the top right and choose **Install from Disk**.
-3. Pick `ai_ui_for_blender-0.2.0.zip`.
+3. Pick `ai_ui_for_blender-0.3.0.zip`.
 4. Under **Preferences > System**, turn on **Allow Online Access**. The chat needs it; the rest works without.
 5. Click **AI UI** at the top right of the Blender window.
 
@@ -21,6 +21,9 @@ If several versions are installed, the newest is used. You can set a path in the
 - **Click** selects a whole character: its skeleton and everything attached to it. **Double-click** selects only the part under the mouse.
 - **Shift + click** adds a character, or lets go of one that is selected.
 - **Objects**, next to **Chat**, shows Blender's own list of everything in the scene. Pick single parts there by hand.
+
+## Animation
+The bar at the bottom of the viewport plays and pauses the animation (**Space** does the same). Drag the slider to move through it. The numbers are the current frame and the last frame. For keyframes, ask the chat or use Standard Blender.
 
 ## Chat
 - **Enter** starts a new line. **Cmd + Enter** (or Ctrl + Enter) sends.
@@ -56,6 +59,7 @@ What you write, and what the AI reads from the scene, is sent to Anthropic or Op
 |---|---|
 | `workspace.py` | Creates, opens and leaves the workspace; top bar |
 | `viewport.py`, `toolbar.py`, `draw.py`, `icons/` | Viewport, floating toolbar, drawing |
+| `playbar.py` | Play, pause, slider and frame count |
 | `chat_panel.py`, `session.py` | Chat, conversation history |
 | `operators.py` | Send, stop, shortcuts, main-thread timer |
 | `selection.py` | Whole characters or single parts |

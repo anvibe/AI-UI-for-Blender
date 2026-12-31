@@ -20,6 +20,8 @@ ACTIONS = (                             # id, tooltip; None starts a new group
     None,
     ('undo', "Undo"),
     ('redo', "Redo"),
+    None,
+    ('animation', "Animation.\nShow or hide the play bar"),
 )
 TIPS = dict(a for a in ACTIONS if a)
 TOOLS = {'select': "builtin.select_box", 'move': "builtin.move", 'rotate': "builtin.rotate", 'scale': "builtin.scale"}
@@ -87,6 +89,8 @@ class AISTUDIO_OT_toolbar(bpy.types.Operator):
                     bpy.ops.view3d.view_selected()
                 elif a == 'reset':
                     bpy.ops.ai_studio.reset_view()
+                elif a == 'animation':
+                    state.show_playbar(context.workspace, not state.playbar_shown(context.workspace))
                 elif a in {'undo', 'redo'}:
                     op = getattr(bpy.ops.ed, a)
                     if not op.poll():
@@ -114,7 +118,7 @@ class AISTUDIO_GT_button(bpy.types.Gizmo):
 
     def draw(self, context):
         c, k = self.matrix_basis.translation, self.k
-        on = active_action(context) == self.action
+        on = state.playbar_shown(context.workspace) if self.action == 'animation' else active_action(context) == self.action
         box, ink = draw.accent()
         if on or self.is_highlight:
             s = (CELL - 4) * k
@@ -140,7 +144,7 @@ class AISTUDIO_GGT_toolbar(bpy.types.GizmoGroup):
     bl_label = "AI UI Toolbar"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'WINDOW'
-    bl_options = {'PERSISTENT', 'SCALE'}
+    bl_options = {'PERSISTENT', 'SCALE', 'SHOW_MODAL_ALL'}      # the last one keeps it on screen while anything is dragged
 
     @classmethod
     def poll(cls, context):

@@ -20,6 +20,14 @@ def in_studio(context=None):
     return is_studio(getattr(context or bpy.context, "workspace", None))
 
 
+def playbar_shown(workspace):
+    return bool(workspace) and bool(workspace.get(TAG + "_play", 0))
+
+
+def show_playbar(workspace, on):
+    workspace[TAG + "_play"] = int(on)      # saved with the project, like the chat panel
+
+
 def studio_windows():
     return [w for w in bpy.context.window_manager.windows if is_studio(w.workspace)]
 

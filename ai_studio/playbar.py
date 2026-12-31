@@ -1,4 +1,4 @@
-"""Thin play bar at the bottom of the viewport: play or pause, a slider through the animation, current frame and last frame."""
+"""Thin play bar at the bottom of the viewport, off until the toolbar's animation button is clicked: play or pause, a slider through the animation, current frame and last frame."""
 import bpy
 from mathutils import Matrix
 
@@ -165,11 +165,11 @@ class AISTUDIO_GGT_playbar(bpy.types.GizmoGroup):
     bl_label = "AI UI Play Bar"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'WINDOW'
-    bl_options = {'PERSISTENT', 'SCALE'}
+    bl_options = {'PERSISTENT', 'SCALE', 'SHOW_MODAL_ALL'}
 
     @classmethod
     def poll(cls, context):
-        return toolbar.visible(context)
+        return state.playbar_shown(context.workspace) and toolbar.visible(context)
 
     def setup(self, context):
         g = self.gizmos.new("AISTUDIO_GT_play")

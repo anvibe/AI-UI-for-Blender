@@ -5,7 +5,7 @@ A minimal workspace: a large viewport, a small floating toolbar, and a chat that
 ## Install
 1. In Blender, open **Edit > Preferences > Get Extensions**.
 2. Open the arrow menu at the top right and choose **Install from Disk**.
-3. Pick `ai_ui_for_blender-0.3.0.zip`.
+3. Pick `ai_ui_for_blender-0.3.1.zip`.
 4. Under **Preferences > System**, turn on **Allow Online Access**. The chat needs it; the rest works without.
 5. Click **AI UI** at the top right of the Blender window.
 
@@ -23,7 +23,7 @@ If several versions are installed, the newest is used. You can set a path in the
 - **Objects**, next to **Chat**, shows Blender's own list of everything in the scene. Pick single parts there by hand.
 
 ## Animation
-The bar at the bottom of the viewport plays and pauses the animation (**Space** does the same). Drag the slider to move through it. The numbers are the current frame and the last frame. For keyframes, ask the chat or use Standard Blender.
+The last button of the toolbar shows or hides the play bar at the bottom of the viewport. It plays and pauses the animation (**Space** does the same). Drag the slider to move through it. The numbers are the current frame and the last frame. For keyframes, ask the chat or use Standard Blender.
 
 ## Chat
 - **Enter** starts a new line. **Cmd + Enter** (or Ctrl + Enter) sends.
